@@ -286,6 +286,15 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .code{margin:0 0 16px;padding:14px 8px;border-radius:20px;background:var(--cl);box-shadow:inset 0 0 0 3px var(--c);font:800 44px/1 var(--display);letter-spacing:.14em;text-indent:.14em;color:var(--ink);user-select:text;-webkit-user-select:text}
 .codein{display:block;width:100%;margin:0 0 16px;padding:12px 8px;border:0;border-radius:20px;background:#f4f0ff;box-shadow:inset 0 0 0 3px var(--lip);font:800 34px/1 var(--display);letter-spacing:.14em;text-indent:.14em;text-align:center;text-transform:uppercase;color:var(--ink);user-select:text;-webkit-user-select:text}
 .codein::placeholder{color:#b9aee6;letter-spacing:.06em}
+.qr{width:196px;margin:0 auto 14px;padding:10px;border-radius:22px;background:#fff;box-shadow:inset 0 0 0 3px var(--lip)}
+.qr svg{display:block;width:100%;height:auto}
+.scan{position:relative;margin:0 0 14px;aspect-ratio:1;border-radius:22px;overflow:hidden;background:var(--ink)}
+.scan video{display:block;width:100%;height:100%;object-fit:cover}
+.scan i{position:absolute;inset:15%;border-radius:20px;box-shadow:0 0 0 3px #fff,0 0 0 999px rgba(42,31,92,.45)}
+.scan i::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:3px;border-radius:3px;background:var(--c);box-shadow:0 0 12px var(--c)}
+@media (prefers-reduced-motion:no-preference){.scan i::after{animation:scanline 1.8s ease-in-out infinite alternate}}
+@keyframes scanline{from{top:10%}to{top:88%}}
+.or{margin:14px 0 10px;color:var(--ink-soft);font-size:14px}
 .netmsg{min-height:1.4em;margin:14px 0 0;color:var(--ink-soft)}
 .netcard h2,#lost h2{margin:6px 0 4px;font:800 28px/1.1 var(--display)}
 </style>
@@ -363,7 +372,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
     </ul>
     <h3>Online con un amico</h3>
     <ul>
-      <li>Uno crea la stanza e passa il <b>codice</b> (o il link) all'altro: poi ognuno gioca dal suo telefono.</li>
+      <li>Uno crea la stanza, l'altro <b>inquadra il QR</b> o scrive il <b>codice</b> (o apre il link): poi ognuno gioca dal suo telefono.</li>
       <li>Se uno dei due esce o perde la connessione, la partita finisce.</li>
     </ul>
     <div class="modes"><button class="mode c0" id="rulesOk"><b>Ho capito</b></button></div>
@@ -377,15 +386,19 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
       <p class="tag">Ognuno gioca dal suo telefono.</p>
       <div class="modes">
         <button class="mode c0" id="netHost"><b>Crea una stanza</b><small>Ricevi un codice da dare all'amico</small></button>
-        <button class="mode c3" id="netJoin"><b>Entra con un codice</b><small>Scrivi il codice del tuo amico</small></button>
+        <button class="mode c3" id="netJoin"><b>Entra nella stanza</b><small id="netJoinSub">Scrivi il codice del tuo amico</small></button>
       </div>
     </div>
     <div id="netHostView" hidden>
-      <p class="tag">Dai questo codice al tuo amico</p>
+      <p class="tag" id="netHostTag">Dai questo codice al tuo amico</p>
+      <div class="qr" id="netQr" role="img" aria-label="QR per entrare nella stanza" hidden></div>
       <div class="code" id="netCode" aria-live="polite">&middot;&middot;&middot;&middot;&middot;</div>
       <div class="modes"><button class="mode c3" id="netShare"><b>Invia all'amico</b><small>Condividi il link per entrare</small></button></div>
     </div>
     <div id="netJoinView" hidden>
+      <div class="scan" id="netScan" hidden><video id="netVid" playsinline muted aria-label="Fotocamera"></video><i></i></div>
+      <div class="modes" id="netScanRow" hidden><button class="mode c0" id="netScanBtn"><b>Inquadra il QR</b><small>Quello sul telefono del tuo amico</small></button></div>
+      <p class="or" id="netOr" hidden>oppure</p>
       <p class="tag">Scrivi il codice del tuo amico</p>
       <input class="codein" id="netIn" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Codice della stanza" placeholder="CODICE">
       <div class="modes"><button class="mode c1" id="netGo"><b>Entra</b></button></div>
@@ -425,6 +438,11 @@ const SKINS=[['ovetti','Ovetti'],['animali','Animali'],['mostri','Mostriciattoli
 const MODE_LABEL={cpu4:'Tu contro 3 CPU',cpu2:'Sfida 1 contro 1',duo:'2 giocatori',friends:'4 amici',online:'Online con un amico'};
 const PEER_SRC='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 const PEER_SRI='sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR';
+/* QR: si disegna sul telefono di chi crea la stanza e si legge con la fotocamera (BarcodeDetector dove c'e', se no jsQR) */
+const QR_SRC='https://unpkg.com/qrcode-generator@1.4.4/qrcode.js';
+const QR_SRI='sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
+const JSQR_SRC='https://unpkg.com/jsqr@1.4.0/dist/jsQR.js';
+const JSQR_SRI='sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx';
 const ROOM_PREFIX='ludopop-',ROOM_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /* percorso: 52 caselle in senso orario, da (riga,colonna) con passo (dr,dc) */
@@ -895,7 +913,7 @@ const sig=()=>G.pos.map(a=>a.join(',')).join('|')+':'+G.cur+':'+[...G.shield].so
 const netMsg=t=>{$('#netMsg').textContent=t||'';};
 const newSeed=()=>(Math.random()*4294967296)>>>0;
 function netSend(m){try{if(NET.conn&&NET.open)NET.conn.send(m);}catch(e){}}
-function netView(v){['Choose','HostView','JoinView'].forEach(n=>{$('#net'+n).hidden=n!==v;});netMsg('');}
+function netView(v){scanStop();['Choose','HostView','JoinView'].forEach(n=>{$('#net'+n).hidden=n!==v;});netMsg('');}
 
 /* schermo acceso mentre la stanza o la partita online sono aperte: se il telefono si spegne la connessione cade */
 let wl=null,wantAwake=false,wlBusy=false;
@@ -922,18 +940,104 @@ function turnAlert(){
   try{if(navigator.vibrate)navigator.vibrate([70,50,70]);}catch(e){}
 }
 
-let peerLoad=null;
-function loadPeer(){
-  if(window.Peer)return Promise.resolve();
-  if(!peerLoad)peerLoad=new Promise((res,rej)=>{
+const libLoad={};
+function loadLib(src,sri,ready){
+  if(ready())return Promise.resolve();
+  if(!libLoad[src])libLoad[src]=new Promise((res,rej)=>{
     const s=document.createElement('script');
-    s.src=PEER_SRC;s.integrity=PEER_SRI;s.crossOrigin='anonymous';
-    s.onload=()=>{if(window.Peer)res();else{peerLoad=null;rej(new Error('peer'));}};
-    s.onerror=()=>{peerLoad=null;s.remove();rej(new Error('peer'));};
+    s.src=src;s.integrity=sri;s.crossOrigin='anonymous';
+    s.onload=()=>{if(ready())res();else{delete libLoad[src];rej(new Error('lib'));}};
+    s.onerror=()=>{delete libLoad[src];s.remove();rej(new Error('lib'));};
     document.head.append(s);
   });
-  return peerLoad;
+  return libLoad[src];
 }
+const loadPeer=()=>loadLib(PEER_SRC,PEER_SRI,()=>!!window.Peer);
+const roomUrl=code=>location.href.split(/[?#]/)[0]+'?stanza='+code;
+
+/* il QR della stanza: porta al link ?stanza=CODICE, che si apre anche con la fotocamera del telefono */
+function showQr(code){
+  loadLib(QR_SRC,QR_SRI,()=>typeof window.qrcode==='function').then(()=>{
+    if(NET.code!==code||$('#netHostView').hidden)return;
+    const q=window.qrcode(0,'M');q.addData(roomUrl(code));q.make();
+    const n=q.getModuleCount(),m=2;let d='';
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))d+='M'+(c+m)+' '+(r+m)+'h1v1h-1z';
+    $('#netQr').innerHTML='<svg viewBox="0 0 '+(n+2*m)+' '+(n+2*m)+'" shape-rendering="crispEdges" aria-hidden="true"><path fill="#2a1f5c" d="'+d+'"/></svg>';
+    $('#netQr').hidden=false;
+    $('#netHostTag').textContent='Fai inquadrare il QR al tuo amico, o dagli il codice';
+  }).catch(()=>{});
+}
+
+/* lettura del QR con la fotocamera posteriore */
+const canScan=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+const SCAN={stream:null,to:0};
+function codeFrom(t){
+  t=String(t||'').trim();
+  try{const c=new URL(t).searchParams.get('stanza');if(c)t=c;}catch(e){}
+  t=t.toUpperCase();
+  return /^[A-Z2-9]{5}$/.test(t)?t:'';
+}
+function scanUi(on){
+  $('#netScan').hidden=!on;
+  $('#netScanRow').hidden=on||!canScan;$('#netOr').hidden=!canScan;
+}
+function scanStop(){
+  clearTimeout(SCAN.to);
+  const s=SCAN.stream;SCAN.stream=null;
+  if(s)s.getTracks().forEach(t=>t.stop());
+  $('#netVid').srcObject=null;
+  scanUi(false);
+}
+async function scanStart(){
+  if(SCAN.stream)return;
+  netMsg('Accendo la fotocamera...');
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});}
+  catch(e){
+    netMsg(e&&e.name==='NotAllowedError'?'Senza il permesso della fotocamera non leggo il QR: scrivi il codice.':'Non riesco ad accendere la fotocamera: scrivi il codice.');
+    return;
+  }
+  if($('#net').hidden||$('#netJoinView').hidden||NET.peer){stream.getTracks().forEach(t=>t.stop());return;}
+  SCAN.stream=stream;
+  const v=$('#netVid');v.srcObject=stream;scanUi(true);
+  try{await v.play();}catch(e){}
+  netMsg('Inquadra il QR sul telefono del tuo amico');
+  let decode=null;
+  if('BarcodeDetector' in window){
+    try{
+      const f=await window.BarcodeDetector.getSupportedFormats();
+      if(f.includes('qr_code')){const det=new window.BarcodeDetector({formats:['qr_code']});decode=async()=>{const r=await det.detect(v);return r.length?r[0].rawValue:null;};}
+    }catch(e){}
+  }
+  if(!decode){
+    try{await loadLib(JSQR_SRC,JSQR_SRI,()=>typeof window.jsQR==='function');}
+    catch(e){if(SCAN.stream===stream){scanStop();netMsg('Non riesco a leggere il QR: scrivi il codice.');}return;}
+    const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+    decode=async()=>{
+      const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return null;
+      const k=Math.min(1,480/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);
+      cx.drawImage(v,0,0,cv.width,cv.height);
+      const r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
+      return r?r.data:null;
+    };
+  }
+  const tick=async()=>{
+    if(SCAN.stream!==stream)return;
+    let txt=null;
+    try{if(v.readyState>=2)txt=await decode();}catch(e){}
+    if(SCAN.stream!==stream)return;
+    const code=codeFrom(txt);
+    if(code){
+      scanStop();
+      try{if(navigator.vibrate)navigator.vibrate(40);}catch(e){}
+      $('#netIn').value=code;netJoin(code);return;
+    }
+    if(txt)netMsg('Questo QR non e\' di una stanza di Ludo Pop.');
+    SCAN.to=setTimeout(tick,200);
+  };
+  tick();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&SCAN.stream){scanStop();netMsg('');}});
 
 function netReset(bye){
   clearInterval(NET.hb);clearTimeout(NET.to);
@@ -979,7 +1083,7 @@ function netData(c,m){
 }
 
 function startOnline(seed,chaos){
-  NET.inbox=[];
+  NET.inbox=[];scanStop();
   ov('net',false);ov('lost',false);
   newGame('online',true,chaos,null,{seed,seat:NET.host?0:2});
 }
@@ -1017,14 +1121,14 @@ function openNet(view,code){
 }
 async function netHost(){
   netReset(false);NET.host=true;keepAwake(true);netView('HostView');
-  $('#netCode').textContent='·····';netMsg('Preparo la stanza...');
+  $('#netCode').textContent='·····';$('#netQr').hidden=true;$('#netHostTag').textContent='Dai questo codice al tuo amico';netMsg('Preparo la stanza...');
   try{await loadPeer();}catch(e){netMsg('Non riesco a collegarmi al servizio. Controlla la connessione e riprova.');return;}
   if($('#net').hidden||NET.host!==true)return;
   let tries=0;
   const make=()=>{
     const code=Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>ROOM_CHARS[b%ROOM_CHARS.length]).join('');
     const peer=new Peer(ROOM_PREFIX+code);NET.peer=peer;
-    peer.on('open',()=>{if(NET.peer!==peer)return;$('#netCode').textContent=code;NET.code=code;netMsg('Aspetto il tuo amico...');});
+    peer.on('open',()=>{if(NET.peer!==peer)return;$('#netCode').textContent=code;NET.code=code;showQr(code);netMsg('Aspetto il tuo amico...');});
     peer.on('connection',c=>{if(NET.peer!==peer)return;if(NET.conn){c.close();return;}netAdopt(c);});
     peer.on('error',e=>{
       if(NET.peer!==peer)return;
@@ -1037,7 +1141,7 @@ async function netHost(){
 async function netJoin(raw){
   const code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code.length!==5){netMsg('Il codice ha 5 caratteri.');return;}
-  netReset(false);NET.host=false;keepAwake(true);netMsg('Mi collego...');
+  scanStop();netReset(false);NET.host=false;keepAwake(true);netMsg('Mi collego...');
   try{await loadPeer();}catch(e){netMsg('Non riesco a collegarmi al servizio. Controlla la connessione e riprova.');return;}
   if($('#net').hidden)return;
   const peer=new Peer();NET.peer=peer;
@@ -1060,13 +1164,15 @@ function updateAgain(){
 
 $('#onlineBtn').onclick=()=>openNet('Choose');
 $('#netHost').onclick=netHost;
-$('#netJoin').onclick=()=>{netView('JoinView');$('#netIn').focus();};
+$('#netJoin').onclick=()=>{netView('JoinView');if(!canScan)$('#netIn').focus();};
+$('#netScanBtn').onclick=scanStart;
+if(canScan)$('#netJoinSub').textContent='Inquadra il QR o scrivi il codice';
 $('#netGo').onclick=()=>netJoin($('#netIn').value);
 $('#netIn').addEventListener('keydown',e=>{if(e.key==='Enter')netJoin($('#netIn').value);});
-$('#netBack').onclick=()=>{netReset(false);ov('net',false);showMenu();};
+$('#netBack').onclick=()=>{scanStop();netReset(false);ov('net',false);showMenu();};
 $('#netShare').onclick=async()=>{
   if(!NET.code)return;
-  const url=location.href.split(/[?#]/)[0]+'?stanza='+NET.code;
+  const url=roomUrl(NET.code);
   const text='Giochiamo a Ludo Pop! Codice stanza: '+NET.code;
   try{
     if(navigator.share){await navigator.share({title:'Ludo Pop',text,url});}
@@ -1074,7 +1180,7 @@ $('#netShare').onclick=async()=>{
   }catch(e){}
 };
 $('#lostOk').onclick=()=>{ov('lost',false);showMenu();};
-window.addEventListener('pagehide',()=>{if(NET.open)netReset(true);});
+window.addEventListener('pagehide',()=>{scanStop();if(NET.open)netReset(true);});
 
 /* avvio */
 const pr=store.get(PKEY)||{};
